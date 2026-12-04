@@ -68,3 +68,32 @@ def test_add_and_list_comments(auth_api: ConduitClient, article: dict) -> None:
 def test_deleted_article_is_gone(auth_api: ConduitClient, article: dict) -> None:
     assert auth_api.delete_article(article["slug"]).status_code == 204
     assert auth_api.get_article(article["slug"]).status_code == 404
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="BUG: articlesCount is the number of articles in the returned page, not the total "
+    "the spec requires for pagination (limit=1 gives articlesCount=1). Found by the load test.",
+)
+def test_articles_count_is_total_not_page_size(auth_api: ConduitClient, user: UserData) -> None:
+    for _ in range(2):
+        auth_api.create_article(new_article()).raise_for_status()
+
+    body = auth_api.list_articles(author=user.username, limit=1).json()
+
+    assert len(body["articles"]) == 1
+    assert body["articlesCount"] == 2
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="BUG: articles are listed oldest-first (ORDER BY created_at without DESC); "
+    "the spec says most recent first. New articles end up on the last page of the global feed.",
+)
+def test_global_feed_is_newest_first(auth_api: ConduitClient, user: UserData) -> None:
+    first = auth_api.create_article(new_article()).raise_for_status().json()["article"]["slug"]
+    second = auth_api.create_article(new_article()).raise_for_status().json()["article"]["slug"]
+
+    slugs = [a["slug"] for a in auth_api.list_articles(author=user.username).json()["articles"]]
+
+    assert slugs == [second, first]

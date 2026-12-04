@@ -23,3 +23,11 @@ BROWSE_PAGES_MAX = _int("PERF_BROWSE_PAGES_MAX", 3)    # catalogue pages viewed 
 BASKET_SIZE_MIN = _int("PERF_BASKET_SIZE_MIN", 1)      # distinct products added per journey
 BASKET_SIZE_MAX = _int("PERF_BASKET_SIZE_MAX", 3)
 PAGE_SIZE = _int("PERF_PAGE_SIZE", 10)
+
+# --- RealWorld reader journey (perf/journeys/realworld.py) -----------------------------
+RW_SEED_ARTICLES = _int("PERF_RW_SEED_ARTICLES", 20)        # articles created in test_start, so the feed isn't empty
+RW_FEED_PAGES_MAX = _int("PERF_RW_FEED_PAGES_MAX", 2)       # global feed pages viewed per journey: 1..max
+RW_FAVORITE_CHANCE = _float("PERF_RW_FAVORITE_CHANCE", 0.3) # reader favourites the article
+RW_FOLLOW_CHANCE = _float("PERF_RW_FOLLOW_CHANCE", 0.2)     # reader follows its author
+RW_COMMENT_CHANCE = _float("PERF_RW_COMMENT_CHANCE", 0.25)  # reader comments on it
+RW_PUBLISH_CHANCE = _float("PERF_RW_PUBLISH_CHANCE", 0.1)   # reader also publishes an article of their own

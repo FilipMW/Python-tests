@@ -92,7 +92,15 @@ When a test fails, its HTTP traffic appears under "Captured log call". To print 
 
 ### Known bugs in RealWorld
 
-The RealWorld tests found two upstream bugs: profile pages are blank, and a wrong password blanks the login page because the backend's error format doesn't match the spec. Both are strict xfails in `tests/realworld`. If a bug gets fixed, the run fails with `XPASS(strict)` as a reminder to remove the marker.
+The tests found these upstream bugs. The functional ones are strict xfails in `tests/realworld`: if a bug gets fixed, the run fails with `XPASS(strict)` as a reminder to remove the marker.
+
+| Bug | Found by |
+|---|---|
+| Profile pages are blank: the route `/@:username` doesn't match in React Router v6 | UI test |
+| A wrong password blanks the login page: the backend's error format doesn't match the spec, and the frontend crashes on it | UI + API test |
+| `articlesCount` is the page size, not the total the spec requires | load test |
+| The global feed is sorted oldest-first; the spec says newest first | UI test that broke once the database had more than 10 articles |
+| Log-in and sign-up block the server: an `async` handler runs bcrypt synchronously (~140 ms), and every other request queues behind it | load test: p95 2.1 s with one process; mitigated with 4 worker processes (`WEB_CONCURRENCY` in `apps/realworld/docker/backend.Dockerfile`), p95 310 ms |
 
 ## Performance tests: `perf/`
 
@@ -101,14 +109,17 @@ Laid out like a k6 project:
 | Path | Does |
 |---|---|
 | `config.py` | run options from env vars: `PERF_LOGIN_CHANCE`, `PERF_CONVERSION_RATE`, `PERF_DECLINE_RATE`, basket size, ... |
-| `functions/shop.py` | one function per step: request, check, return data for the next step |
+| `functions/shop.py`, `functions/realworld.py` | one function per step: request, check, return data for the next step |
 | `helpers/random_utils.py` | `chance()`, `pick_some()`, `weighted_choice()` |
-| `journeys/` | locustfiles: `shop_purchase.py` (the chained journey), `perflab.py`, `realworld.py` |
+| `journeys/` | locustfiles: `shop_purchase.py` and `realworld.py` (chained journeys), `perflab.py` |
 | `thresholds.py` | `--p95-ms`, `--p99-ms`, `--max-fail-ratio`, `--min-rps`; a failed threshold gives exit code 1 |
 
 ```powershell
 # session -> browse -> pick available items -> basket -> add -> (conversion rate) checkout -> pay
 uv run locust -f perf/journeys/shop_purchase.py --host http://localhost:8001 --headless -u 30 -r 10 -t 1m --p95-ms 300 --max-fail-ratio 0.01
+
+# log in -> global feed -> open article -> comments -> favourite / follow / comment -> publish -> followed feed
+uv run locust -f perf/journeys/realworld.py --host http://localhost:8000 --headless -u 20 -r 5 -t 1m --p95-ms 500 --max-fail-ratio 0.01
 
 # perf-lab: you inject the latency, so you know what Locust should report
 uv run locust -f perf/journeys/perflab.py --host http://localhost:8001 --headless -u 50 -r 10 -t 30s --p95-ms 400
@@ -117,7 +128,7 @@ uv run locust -f perf/journeys/perflab.py --host http://localhost:8001 --headles
 uv run locust -f perf/journeys/shop_purchase.py --host http://localhost:8001
 ```
 
-The shop journey prints a funnel at the end (journeys → baskets → orders → paid). Add `--html reports/perf.html --csv reports/perf` to save results.
+Both journeys print a funnel at the end. The RealWorld journey seeds 20 articles in `test_start` (like k6's `setup()`), so a fresh database has something to read. Add `--html reports/perf.html --csv reports/perf` to save results.
 
 If you know k6:
 
