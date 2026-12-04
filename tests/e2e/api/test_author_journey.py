@@ -30,9 +30,7 @@ def test_author_publishes_edits_gets_feedback_and_deletes(
     account = new_user()
     expect_ok(api.register(account), UserInResponse, status=201)
     token = expect_ok(api.login(account.email, account.password), UserInResponse).user.token
-    author = ConduitApi(settings.conduit_url, token=token)
-
-    with author:
+    with ConduitApi(settings.conduit_url, token=token, timeout=settings.http_timeout) as author:
         # 2. Publish.
         draft = new_article(tags=["e2e"])
         slug = expect_ok(author.create_article(draft), ArticleInResponse, status=201).article.slug

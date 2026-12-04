@@ -1,5 +1,6 @@
 """Root conftest. The first folder level is the CI stage, the second the interface:
 
+  tests/unit/        the library's own helpers, on responses built in memory: no apps needed (Jenkins stage "Unit")
   tests/component/   one endpoint or one action at a time, plus edge cases   (Jenkins stage "Component")
       api/             REST API
       ui/              browser (Playwright)

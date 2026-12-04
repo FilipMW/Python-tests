@@ -6,7 +6,7 @@ Functional, UI and performance tests for [RealWorld ("Conduit")](https://github.
 
 - **5 real bugs found in the app under test**, recorded as strict xfails or fixed in the deployment (see [Bugs found](#bugs-found)), including a blocking `async` handler that pushed p95 from ~300 ms to 2.1 s.
 - **Schema-checked responses:** Pydantic models are generated from the committed OpenAPI spec and reject unknown fields, so every API test also checks the response contract.
-- **Tests split per CI stage** (component / e2e) and per interface (API / UI). Each folder runs as its own parallel pytest process.
+- **Tests split per CI stage** (unit / component / e2e) and per interface (API / UI). Each folder runs as its own parallel pytest process.
 - **Load and stress scenarios** as Locust `LoadTestShape`s, with k6-style thresholds, per-stage statistics and breaking-point detection. A stress run is gated on recovery.
 - **Chained user journeys** in both e2e tests and load tests: each step uses the data the step before returned.
 - **Jenkins as code:** a declarative pipeline, plus a local Jenkins configured entirely by JCasC and Job DSL. Each build gets its own Docker network, and results go to JUnit, HTML and Jira reports.
@@ -17,7 +17,7 @@ Functional, UI and performance tests for [RealWorld ("Conduit")](https://github.
 | perf-lab: a small service with latency and failures you control, to calibrate the load tests | `apps/perf-lab/` |
 | OpenAPI spec of the RealWorld API (committed) | `schemas/` |
 | The testing library | `src/qa/` |
-| Tests: one folder per CI stage, then API / UI | `tests/component/`, `tests/e2e/` |
+| Tests: one folder per CI stage, then API / UI | `tests/unit/`, `tests/component/`, `tests/e2e/` |
 | Load and stress tests | `perf/` |
 | Pipeline and local Jenkins | `Jenkinsfile`, `jenkins/` |
 
@@ -85,6 +85,7 @@ The first folder level is the CI stage, the second the interface. Every leaf fol
 
 ```
 tests/
+  unit/             the library's response checks (expect_ok, expect_error), no apps needed
   component/        one endpoint or one action at a time, plus edge cases
     api/            users, profiles, articles, comments, favourites, feed, tags
     ui/             login, editor, profile
@@ -95,6 +96,7 @@ tests/
 
 | Stage | Jenkins branches and workers |
 |---|---|
+| Unit | one process, before the apps start |
 | Component | API `-n 4`, UI `-n 2` |
 | E2E | API `-n 2`, UI `-n 1` |
 
@@ -193,10 +195,11 @@ Open http://localhost:8080 and log in as `admin` / `admin` (a local instance onl
 Pipeline:
 
 1. **Setup:** clone the apps, `uv sync --frozen`, generate the models, install Chromium.
-2. **Start apps:** a Docker network and Compose project for this build only, with no host ports.
-3. **Component**, then **E2E**: parallel API and UI branches. Failed tests mark the build UNSTABLE.
-4. **Performance:** the RealWorld journey and perf-lab with the `PERF_SCENARIO` you picked (`load` or `stress`). A missed threshold fails the build.
-5. **post:** JUnit results with Jira properties, `*-jira.json` per folder, HTML test and load reports, artifacts, teardown.
+2. **Unit:** the library's response checks, before any app is started.
+3. **Start apps:** a Docker network and Compose project for this build only, with no host ports.
+4. **Component**, then **E2E**: parallel API and UI branches. Failed tests mark the build UNSTABLE.
+5. **Performance:** the RealWorld journey and perf-lab with the `PERF_SCENARIO` you picked (`load` or `stress`). A missed threshold fails the build.
+6. **post:** JUnit results with Jira properties, `*-jira.json` per folder, HTML test and load reports, artifacts, teardown.
 
 ## Roadmap
 

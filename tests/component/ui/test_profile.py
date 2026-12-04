@@ -1,10 +1,8 @@
-"""Profile pages. All blocked by one routing bug, recorded as a strict xfail
-(see test_login.py for what strict means).
-"""
+"""Profile pages. All blocked by one routing bug, recorded as a strict xfail."""
 import pytest
 from playwright.sync_api import Page, expect
 
-from qa.builders.conduit import UserAccount
+from qa.api import UserAccount
 
 
 @pytest.mark.xfail(

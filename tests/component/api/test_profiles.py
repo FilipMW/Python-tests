@@ -7,9 +7,8 @@ TODO:
 """
 import pytest
 
-from qa.api import ConduitApi
+from qa.api import ConduitApi, UserAccount
 from qa.assertions import expect_ok
-from qa.builders.conduit import UserAccount
 from qa.models.conduit import ProfileInResponse
 
 

@@ -1,7 +1,7 @@
 """Generate Pydantic models from the OpenAPI spec.
 
     uv run python scripts/codegen.py            # schemas/*.openapi.json -> src/qa/models/*.py
-    uv run python scripts/codegen.py --fetch    # first download the specs from the running APIs
+    uv run python scripts/codegen.py --fetch    # first download the spec from the running API
 
 The specs are committed, so a spec change shows up in code review and CI doesn't need the
 API running to generate models. The generated models are gitignored.

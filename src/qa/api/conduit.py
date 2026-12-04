@@ -10,14 +10,24 @@ Conduit sends its JWT as `Authorization: Token <jwt>`, not `Bearer`:
     api = ConduitApi(url, user=account)        # logged in as `account` (a UserAccount with a token)
 """
 from collections.abc import Generator
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 from pydantic import BaseModel
 
 from qa.api.base import BaseApi
-from qa.builders.conduit import UserAccount
 from qa.models.conduit import ArticleInCreate, ArticleInUpdate, CommentInCreate, UserInCreate, UserInLogin, UserInUpdate
+
+
+@dataclass
+class UserAccount:
+    """A test account as the test knows it: the password stays, and the token arrives on sign-up."""
+
+    username: str
+    email: str
+    password: str
+    token: str | None = None
 
 
 class TokenAuth(httpx.Auth):

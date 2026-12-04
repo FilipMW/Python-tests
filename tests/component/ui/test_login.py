@@ -1,15 +1,11 @@
 """The login page.
 
-strict=True on an xfail means: if the test starts passing, the run FAILS ("XPASS(strict)").
-That tells you the bug was fixed and the marker should be removed. A plain xfail would quietly
-pass instead, and nobody would notice.
-
 TODO: the sign-up page (/register): a new user ends up logged in; a taken username shows an error.
 """
 import pytest
 from playwright.sync_api import Page, expect
 
-from qa.builders.conduit import UserAccount
+from qa.api import UserAccount
 from qa.pages import LoginPage
 
 
@@ -19,7 +15,6 @@ def test_user_can_log_in(page: Page, user: UserAccount) -> None:
 
     login.login(user.email, user.password)
 
-    # expect() auto-waits and retries, exactly like in TS.
     expect(login.nav_link(user.username)).to_be_visible()
     expect(page).to_have_url("/")
 

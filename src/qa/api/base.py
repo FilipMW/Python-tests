@@ -27,7 +27,7 @@ class BaseApi:
             event_hooks={"request": [self._log_request], "response": [self._log_response]},
         )
 
-    # `with ExternalApi(...) as api:` closes the connection pool at the end.
+    # `with ConduitApi(...) as api:` closes the connection pool at the end.
     def __enter__(self) -> Self:
         return self
 

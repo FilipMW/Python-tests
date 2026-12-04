@@ -9,9 +9,9 @@ from collections.abc import Callable
 
 import pytest
 
-from qa.api import ConduitApi
+from qa.api import ConduitApi, UserAccount
 from qa.assertions import expect_ok
-from qa.builders.conduit import UserAccount, new_article
+from qa.builders.conduit import new_article
 from qa.models.conduit import ArticleInResponse, ListOfArticlesInResponse, ProfileInResponse
 
 
