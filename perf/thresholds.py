@@ -4,7 +4,7 @@ k6 has `thresholds: { http_req_duration: ['p(95)<500'] }` built in. Locust doesn
 so this module adds command-line options and sets a non-zero exit code when a limit is
 exceeded. A non-zero exit code is what fails the Jenkins stage.
 
-Import it in a locustfile:   import thresholds  # noqa: F401
+Import it in a locustfile:   from perf import thresholds  # noqa: F401
 Then run with, for example:  --p95-ms 300 --max-fail-ratio 0.01
 """
 import logging

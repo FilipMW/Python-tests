@@ -8,3 +8,7 @@ test-results/
 # Third-party app sources are cloned by scripts/setup-apps.sh, not committed.
 apps/realworld/backend/
 apps/realworld/frontend/
+
+# Generated from schemas/ by scripts/codegen.py
+src/qa/models/external.py
+src/qa/models/internal.py

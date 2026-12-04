@@ -1,17 +1,17 @@
-# QA playground: pytest, Playwright, Locust and Jenkins
+# QA playground: a Python testing library, pytest, Locust and Jenkins
 
-A practice project for functional and performance testing in Python, run by a local Jenkins.
+A practice project for functional and performance testing in Python. Its core is `src/qa`, a small testing library for a shop with two REST APIs, organised in layers. Every layer has one worked example; the `TODO(you)` comments mark what's left to build.
 
 | What | Where |
 |---|---|
-| App under test: RealWorld "Conduit" (FastAPI + React + Postgres) | `apps/realworld/` |
-| A small service with latency and failures you control | `apps/perf-lab/` |
-| API tests (pytest + httpx) | `tests/api/` |
-| UI tests (pytest-playwright, Page Object Model) | `tests/ui/` |
-| Shared fixtures, API client, data factories | `tests/conftest.py`, `tests/support/` |
-| Load tests (Locust) with k6-style thresholds | `perf/` |
-| Pipeline | `Jenkinsfile` |
-| Local Jenkins (Docker, configured as code) | `jenkins/` |
+| Shop under test: external `/store` and internal `/admin` APIs | `apps/perf-lab/shop.py` |
+| perf-lab: endpoints with latency and failures you control | `apps/perf-lab/main.py` |
+| RealWorld "Conduit" app (FastAPI + React + Postgres) | `apps/realworld/` |
+| OpenAPI specs of both shop APIs (committed) | `schemas/` |
+| The testing library | `src/qa/` |
+| Tests, one folder per CI stage | `tests/component/`, `tests/e2e/`, `tests/realworld/` |
+| Load tests | `perf/` |
+| Pipeline and local Jenkins | `Jenkinsfile`, `jenkins/` |
 
 ## Quick start
 
@@ -20,80 +20,118 @@ Needs Docker Desktop, Git and [uv](https://docs.astral.sh/uv/). uv installs Pyth
 ```powershell
 bash scripts/setup-apps.sh            # clone the RealWorld apps at pinned commits
 docker compose up -d --build --wait   # start everything under test
-uv sync                               # create .venv with all dependencies
+uv sync                               # .venv with all dependencies, and the qa package itself
+uv run python scripts/codegen.py      # generate src/qa/models from schemas/
 uv run playwright install chromium
+uv run pytest -n auto                 # everything
 ```
 
 | Service | URL |
 |---|---|
-| RealWorld UI | http://localhost:4100 |
-| RealWorld API | http://localhost:8000/api (docs: http://localhost:8000/docs) |
-| perf-lab | http://localhost:8001 (docs: http://localhost:8001/docs) |
+| Shop store API (external) | http://localhost:8001/store/docs |
+| Shop admin API (internal), header `X-Admin-Key: local-admin-key` | http://localhost:8001/admin/docs |
+| perf-lab | http://localhost:8001/docs |
+| RealWorld UI / API | http://localhost:4100, http://localhost:8000/api |
 
-Stop with `docker compose down -v` (`-v` also wipes the database).
+Stop with `docker compose down -v`. The shop keeps its data in memory, so restarting it resets the data.
 
-## Functional tests
+## The library: `src/qa`
 
-```powershell
-uv run pytest                           # everything
-uv run pytest -n auto                   # in parallel (pytest-xdist)
-uv run pytest -m smoke                  # only @pytest.mark.smoke
-uv run pytest -m "not ui"               # skip browser tests
-uv run pytest tests/ui --headed --slowmo 300
-uv run pytest tests/ui --tracing retain-on-failure   # then: uv run playwright show-trace test-results/.../trace.zip
-uv run pytest -k login -v               # by name
-uv run pytest --html=reports/report.html --self-contained-html
+| Layer | Does | Worked example | Your TS project |
+|---|---|---|---|
+| `utils/config.py` | settings from env vars / `.env` (see `.env.example`) | `Settings` | `.env` loading |
+| `api/base.py` | httpx client, request/response logging, session tokens (lazy creation, refresh on expiry) | `BaseApi`, `SessionAuth` | `api/base.ts` |
+| `api/external.py`, `api/internal.py` | one method per endpoint, returning the raw response | most endpoints; the rest are TODOs | `api/external.ts`, `api/internal.ts` |
+| `models/` | Pydantic models generated from `schemas/` (gitignored) | — | `models/` |
+| `assertions/` | `expect_ok(resp, Model)` and `expect_error(resp, 409, "code")` | both | custom matchers |
+| `builders/` | test data per business area | `ProductBuilder`, `card()`, `address()`; `CustomerBuilder` is yours | `helpers/*` |
+| `fixtures/base.py` | clients for both APIs, available everywhere (a pytest plugin) | all | `fixtures/base.ts` |
+| `fixtures/checkout.py` | chain `product → basket_with_items → placed_order`, used by one stage only | all | `fixtures/checkout.ts` |
+| `reporting/jira.py` | `@pytest.mark.jira("SHOP-101")` → JUnit property + `--jira-results` JSON per issue | all, except the upload | Jira reporter |
+
+A test reads like this:
+
+```python
+@pytest.mark.jira("SHOP-201")
+def test_guest_pays_for_order(external_api, internal_api, product, placed_order):
+    payment = expect_ok(external_api.pay(placed_order.id, card()), external.Payment)
+    assert payment.status == "approved"
+    order = expect_ok(internal_api.get_order(placed_order.id), internal.Order)
+    assert order.status == "paid"
 ```
 
-If you know Playwright Test in TS:
+### Schemas and models
 
-| Playwright Test (TS) | Here |
-|---|---|
-| `test.extend({...})` fixtures | `@pytest.fixture` in `conftest.py`; a test requests one by naming it as an argument |
-| `await use(x)` | `yield x` (code after it is teardown) |
-| `playwright.config.ts` | `[tool.pytest.ini_options]` in `pyproject.toml`, plus CLI flags (`--base-url`, `--browser`, `--headed`) |
-| `workers: 4` | `-n 4` |
-| `storageState` login | the `logged_in_page` fixture in `tests/ui/conftest.py` |
-| `page.waitForResponse` | `with page.expect_response(...) as info:` (see `EditorPage.publish_article`) |
-| `test.fail()` | `@pytest.mark.xfail(strict=True)` |
-
-### Known bugs in the app under test
-
-The suite found two real bugs in the upstream app. They're recorded as **strict xfails**: they show as `XFAIL` while the bug exists, and the run fails with `XPASS(strict)` once a bug is fixed, which tells you to remove the marker.
-
-1. **Profile pages are blank.** The route `/@:username` uses a partial dynamic segment, which React Router v6 doesn't match.
-2. **A wrong password blanks the login page.** The backend returns `{"errors": [...]}` instead of the spec's `{"errors": {"body": [...]}}`, and the frontend crashes on it. That makes it a contract bug between the two services.
-
-See `tests/ui/test_known_bugs.py` and `test_login_error_body_follows_spec` in `tests/api/test_users.py`.
-
-## Performance tests
+The specs in `schemas/` are committed, so API changes show up in code review. The models are generated from them:
 
 ```powershell
-# perf-lab: you inject the latency, so you know what Locust should report
-uv run locust -f perf/perflab_locustfile.py --host http://localhost:8001 --headless -u 50 -r 10 -t 30s --p95-ms 400 --max-fail-ratio 0.05
+uv run python scripts/codegen.py           # schemas/ -> src/qa/models/
+uv run python scripts/codegen.py --fetch   # first download fresh specs from the running shop
+```
 
-# RealWorld: a mixed reader/writer user journey
-uv run locust -f perf/realworld_locustfile.py --host http://localhost:8000 --headless -u 20 -r 5 -t 1m --p95-ms 500 --max-fail-ratio 0.01
+The models reject unknown fields (`extra="forbid"`), so every `expect_ok` also checks that the response matches the spec.
+
+## Test stages
+
+Each folder in `tests/` is one CI stage and runs as its own pytest process, so one stage's workers never pick up another stage's tests:
+
+| Folder | What | Jenkins |
+|---|---|---|
+| `tests/component/` | one endpoint at a time; base fixtures only | `-n auto` |
+| `tests/e2e/` | full journeys across both APIs; also uses the checkout fixtures | `-n 2` |
+| `tests/realworld/` | the earlier REST + Playwright UI examples against RealWorld | API and UI in parallel |
+
+```powershell
+uv run pytest tests/component -n auto
+uv run pytest tests/e2e -n 2 --jira-results reports/jira.json
+uv run pytest tests/realworld/ui --headed --slowmo 300
+uv run pytest -k basket -v
+```
+
+When a test fails, its HTTP traffic appears under "Captured log call". To print it live, add `--log-cli-level=INFO`.
+
+### Known bugs in RealWorld
+
+The RealWorld tests found two upstream bugs: profile pages are blank, and a wrong password blanks the login page because the backend's error format doesn't match the spec. Both are strict xfails in `tests/realworld`. If a bug gets fixed, the run fails with `XPASS(strict)` as a reminder to remove the marker.
+
+## Performance tests: `perf/`
+
+Laid out like a k6 project:
+
+| Path | Does |
+|---|---|
+| `config.py` | run options from env vars: `PERF_LOGIN_CHANCE`, `PERF_CONVERSION_RATE`, `PERF_DECLINE_RATE`, basket size, ... |
+| `functions/shop.py` | one function per step: request, check, return data for the next step |
+| `helpers/random_utils.py` | `chance()`, `pick_some()`, `weighted_choice()` |
+| `journeys/` | locustfiles: `shop_purchase.py` (the chained journey), `perflab.py`, `realworld.py` |
+| `thresholds.py` | `--p95-ms`, `--p99-ms`, `--max-fail-ratio`, `--min-rps`; a failed threshold gives exit code 1 |
+
+```powershell
+# session -> browse -> pick available items -> basket -> add -> (conversion rate) checkout -> pay
+uv run locust -f perf/journeys/shop_purchase.py --host http://localhost:8001 --headless -u 30 -r 10 -t 1m --p95-ms 300 --max-fail-ratio 0.01
+
+# perf-lab: you inject the latency, so you know what Locust should report
+uv run locust -f perf/journeys/perflab.py --host http://localhost:8001 --headless -u 50 -r 10 -t 30s --p95-ms 400
 
 # web UI with live charts: drop --headless and open http://localhost:8089
-uv run locust -f perf/realworld_locustfile.py --host http://localhost:8000
+uv run locust -f perf/journeys/shop_purchase.py --host http://localhost:8001
 ```
 
-Add `--html reports/perf.html --csv reports/perf` to save results.
+The shop journey prints a funnel at the end (journeys → baskets → orders → paid). Add `--html reports/perf.html --csv reports/perf` to save results.
 
 If you know k6:
 
 | k6 | Locust |
 |---|---|
-| `export default function` | `@task` methods on a `FastHttpUser` class (`@task(5)` = weight) |
+| `export default function` | `@task` methods on a `FastHttpUser` class |
 | VUs, `stages` | `-u` users, `-r` spawn rate per second, or a `LoadTestShape` class |
-| `sleep()` | `wait_time = between(1, 3)` |
-| `check()` | `with self.client.get(..., catch_response=True) as r: r.failure("...")` |
-| tags / `name` | `name="/api/articles/[slug]"` groups URLs into one stats row |
-| `setup()` per VU | `on_start` |
-| `thresholds` | not built in; `perf/thresholds.py` adds `--p95-ms`, `--p99-ms`, `--max-fail-ratio`, `--min-rps` |
+| per-VU setup | `on_start` |
+| `check()` | `with self.client.post(..., catch_response=True) as r: r.failure("...")` |
+| request tags | `name="basket:add_item"` |
+| custom Counters | plain counters plus an `events.quitting` listener, see `shop_purchase.py` |
+| `thresholds` | `perf/thresholds.py` |
 
-Locust runs on gevent (cooperative multitasking), so one process uses only one CPU core. For more load, use `--processes -1`.
+Locust runs on gevent, so one process uses only one CPU core. For more load, use `--processes -1`.
 
 ## Jenkins
 
@@ -101,24 +139,23 @@ Locust runs on gevent (cooperative multitasking), so one process uses only one C
 docker compose -f jenkins/docker-compose.yml up -d --build
 ```
 
-Open http://localhost:8080 and log in as `admin` / `admin` (set `JENKINS_ADMIN_PASSWORD` to change the password). Jenkins starts already configured from `jenkins/casc.yaml`, with the `qa-playground` job defined. Use **Build with Parameters**.
+Open http://localhost:8080 and log in as `admin` / `admin`. The `qa-playground` job is set up from `jenkins/casc.yaml`. Use **Build with Parameters**. The job clones this repo from a read-only mount, so **it builds only committed changes**.
 
-The job clones this repo from a read-only mount, so **it builds only committed changes**.
+Pipeline:
 
-What the pipeline does:
-
-1. **Setup:** clones the apps, runs `uv sync --frozen`, installs Chromium (cached between builds).
-2. **Start apps:** starts the stack on a Docker network for this build only, with no host ports, so it doesn't clash with your local stack. The Jenkins container joins that network.
-3. **Functional tests:** API and UI suites in parallel. Failed tests mark the build **UNSTABLE** (yellow).
-4. **Performance:** Locust with thresholds. A missed threshold **fails** the build (red).
-5. **post:** JUnit results, archived artifacts (traces and screenshots), HTML reports, then the stack is torn down.
+1. **Setup:** clone the apps, `uv sync --frozen`, generate the models, install Chromium.
+2. **Start apps:** a Docker network for this build only, with no host ports.
+3. **Component**, then **E2E**, then **RealWorld examples** (API and UI in parallel). Failed tests mark the build UNSTABLE.
+4. **Performance:** three Locust runs with thresholds. A missed threshold fails the build.
+5. **post:** JUnit results with Jira properties, `*-jira.json` per stage, HTML reports, artifacts, teardown.
 
 ## Exercises
 
-1. Make perf-lab fail a threshold on purpose (`?ms=600`), and check that the build turns red.
-2. Run perf-lab's `/cpu` endpoint under load, raise `--workers` in `apps/perf-lab/Dockerfile`, and compare throughput.
-3. Add API tests for updating an article, `PUT /api/articles/{slug}` (only the author may do it).
-4. Add a UI test for the settings page with a new page object.
-5. Replace the `logged_in_page` fixture with Playwright's `storage_state` through `browser_context_args`.
-6. Add a `LoadTestShape` for a spike test (ramp to 100 users, hold, drop).
-7. Add a nightly trigger to the Jenkinsfile: `triggers { cron('H 2 * * *') }`.
+The `TODO(you)` comments in the code, roughly in order:
+
+1. `ExternalApi`: `get_basket`, `remove_item`, `get_order`. `InternalApi`: `list_orders`.
+2. `CustomerBuilder` in `src/qa/builders/customer.py`, then an e2e test for a logged-in customer purchase.
+3. More component modules: catalogue (search, paging, `available`), sessions, payment.
+4. The upload step in `src/qa/reporting/jira.py`.
+5. Make a threshold fail on purpose (build with `P95_MS=1`) and watch the Performance stage turn the build red. Then add `/slow` delay to the shop and find the user count where p95 crosses 300 ms.
+6. A `LoadTestShape` for a spike test, and a nightly `triggers { cron('H 2 * * *') }` in the Jenkinsfile.

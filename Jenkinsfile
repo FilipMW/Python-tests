@@ -1,13 +1,26 @@
-// Declarative pipeline: starts the apps under test, runs API + UI tests in parallel,
-// then a load test with a performance gate. Reports are published either way.
+// Declarative pipeline: starts the apps under test, runs one stage per test folder, then load
+// tests with a performance gate. Reports are published either way.
+//
+// Test stages follow the folders in tests/: each runs as its own pytest process with its own
+// number of workers, so one stage's workers never pick up another stage's tests.
 
-// pytest exit codes: 0 = all passed, 1 = some tests failed, 2+ = the run itself broke.
-// Failed tests should mark the build UNSTABLE (yellow) through the junit step. A broken run is an error.
+// pytest exit codes: 0 = all passed, 1 = some tests failed, 5 = no tests selected (e.g. smoke run
+// on a stage without smoke tests), anything else = the run itself broke.
+// Failed tests mark the build UNSTABLE (yellow) through the junit step. A broken run is an error.
 def runPytest(String args) {
     int status = sh(script: "uv run pytest ${args}", returnStatus: true)
-    if (status > 1) {
+    if (status == 5) {
+        echo 'No tests selected in this stage'
+    } else if (status > 1) {
         error("pytest could not run (exit code ${status})")
     }
+}
+
+// The options every stage shares: marker filter, JUnit + HTML + Jira reports named after the stage.
+String stageArgs(String name) {
+    String marker = params.SUITE == 'smoke' ? '-m smoke' : ''
+    return "${marker} --junitxml=reports/${name}-junit.xml --html=reports/${name}.html --self-contained-html " +
+           "--jira-results=reports/${name}-jira.json"
 }
 
 pipeline {
@@ -36,6 +49,9 @@ pipeline {
         COMPOSE_FILES        = '-f docker-compose.yml -f docker-compose.ci.yml'
 
         // Service names on that network (Jenkins joins it in "Start apps").
+        // STORE_URL / ADMIN_URL are read by the qa library's settings (src/qa/utils/config.py).
+        STORE_URL  = 'http://perf-lab:8001/store'
+        ADMIN_URL  = 'http://perf-lab:8001/admin'
         API_URL    = 'http://backend:8000/api'
         BASE_URL   = 'http://frontend'
         PERF_HOST  = 'http://perf-lab:8001'
@@ -51,6 +67,8 @@ pipeline {
             steps {
                 sh 'bash scripts/setup-apps.sh'
                 sh 'uv sync --frozen'
+                // Models are generated from the committed schemas, not committed themselves.
+                sh 'uv run python scripts/codegen.py'
                 sh 'uv run playwright install chromium'
                 sh 'mkdir -p reports test-results'
             }
@@ -60,29 +78,36 @@ pipeline {
             steps {
                 sh 'docker compose $COMPOSE_FILES up -d --build --wait'
                 // This build runs inside the Jenkins container. Joining the build's network lets
-                // the tests reach the services by name (http://backend:8000 and so on).
+                // the tests reach the services by name (http://perf-lab:8001 and so on).
                 sh 'docker network connect "$QA_NETWORK" "$(hostname)"'
             }
         }
 
-        stage('Functional tests') {
+        stage('Component') {
+            steps {
+                script { runPytest("tests/component -n auto ${stageArgs('component')}") }
+            }
+        }
+
+        stage('E2E') {
+            steps {
+                script { runPytest("tests/e2e -n 2 ${stageArgs('e2e')}") }
+            }
+        }
+
+        stage('RealWorld examples') {
             parallel {
                 stage('API') {
                     steps {
-                        script {
-                            String marker = params.SUITE == 'smoke' ? '-m smoke' : ''
-                            runPytest("tests/api ${marker} -n 4 --api-url \"$API_URL\" " +
-                                      "--junitxml=reports/api-junit.xml --html=reports/api.html --self-contained-html")
-                        }
+                        script { runPytest("tests/realworld/api -n 4 --api-url \"$API_URL\" ${stageArgs('realworld-api')}") }
                     }
                 }
                 stage('UI') {
                     steps {
                         script {
-                            String marker = params.SUITE == 'smoke' ? '-m smoke' : ''
-                            runPytest("tests/ui ${marker} -n 2 --api-url \"$API_URL\" --base-url \"$BASE_URL\" " +
+                            runPytest("tests/realworld/ui -n 2 --api-url \"$API_URL\" --base-url \"$BASE_URL\" " +
                                       "--tracing retain-on-failure --screenshot only-on-failure --output test-results/ui " +
-                                      "--junitxml=reports/ui-junit.xml --html=reports/ui.html --self-contained-html")
+                                      stageArgs('realworld-ui'))
                         }
                     }
                 }
@@ -96,13 +121,19 @@ pipeline {
             steps {
                 // Unlike failed tests, a missed threshold fails the build (red): a performance gate.
                 sh '''
-                    uv run locust -f perf/perflab_locustfile.py --host "$PERF_HOST" \
+                    uv run locust -f perf/journeys/shop_purchase.py --host "$PERF_HOST" \
+                        --headless -u "${PERF_USERS:-20}" -r 10 -t "${PERF_DURATION:-30s}" --only-summary \
+                        --p95-ms "${P95_MS:-500}" --max-fail-ratio 0.01 \
+                        --html reports/perf-shop.html --csv reports/perf-shop
+                '''
+                sh '''
+                    uv run locust -f perf/journeys/perflab.py --host "$PERF_HOST" \
                         --headless -u "${PERF_USERS:-20}" -r 10 -t "${PERF_DURATION:-30s}" --only-summary \
                         --p95-ms "${P95_MS:-500}" --max-fail-ratio 0.05 \
                         --html reports/perf-perflab.html --csv reports/perf-perflab
                 '''
                 sh '''
-                    uv run locust -f perf/realworld_locustfile.py --host "${API_URL%/api}" \
+                    uv run locust -f perf/journeys/realworld.py --host "${API_URL%/api}" \
                         --headless -u "${PERF_USERS:-20}" -r 5 -t "${PERF_DURATION:-30s}" --only-summary \
                         --p95-ms "${P95_MS:-500}" --max-fail-ratio 0.01 \
                         --html reports/perf-realworld.html --csv reports/perf-realworld
@@ -116,10 +147,12 @@ pipeline {
             junit testResults: 'reports/*-junit.xml', allowEmptyResults: true
             archiveArtifacts artifacts: 'reports/**, test-results/**', allowEmptyArchive: true
             publishHTML(target: [reportName: 'Test report', reportDir: 'reports',
-                                 reportFiles: 'api.html,ui.html', reportTitles: 'API,UI',
+                                 reportFiles: 'component.html,e2e.html,realworld-api.html,realworld-ui.html',
+                                 reportTitles: 'Component,E2E,RealWorld API,RealWorld UI',
                                  keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])
             publishHTML(target: [reportName: 'Load test report', reportDir: 'reports',
-                                 reportFiles: 'perf-perflab.html,perf-realworld.html', reportTitles: 'perf-lab,RealWorld',
+                                 reportFiles: 'perf-shop.html,perf-perflab.html,perf-realworld.html',
+                                 reportTitles: 'Shop journey,perf-lab,RealWorld',
                                  keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])
 
             // Leave the network first, otherwise Compose can't remove it.
