@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+reports/
+test-results/
+*.pyc
+.env
+# Third-party app sources are cloned by scripts/setup-apps.sh, not committed.
+apps/realworld/backend/
+apps/realworld/frontend/

@@ -1,0 +1,17 @@
+# Everything under test, on one network that Jenkins can join.
+#   docker compose up -d --build --wait     start (and wait until healthy)
+#   docker compose down -v                  stop and wipe the database
+#
+#   RealWorld UI:  http://localhost:4100       (inside qa-net: http://frontend)
+#   RealWorld API: http://localhost:8000/api   (inside qa-net: http://backend:8000/api)
+#   perf-lab:      http://localhost:8001       (inside qa-net: http://perf-lab:8001)
+name: qa-playground
+
+include:
+  - apps/realworld/docker-compose.yml
+  - apps/perf-lab/docker-compose.yml
+
+networks:
+  default:
+    # Fixed name for local runs; Jenkins sets QA_NETWORK per build so builds never clash with your stack.
+    name: ${QA_NETWORK:-qa-net}

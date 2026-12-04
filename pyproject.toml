@@ -1,0 +1,39 @@
+[project]
+name = "qa-playground"
+version = "0.1.0"
+description = "Practice project: pytest API + Playwright UI tests, Locust load tests, Jenkins CI"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[dependency-groups]
+# `uv sync` installs every group by default. Install just one with `uv sync --only-group perf`.
+test = [
+    "pytest>=8.3",
+    "pytest-xdist>=3.6",     # parallel runs: pytest -n auto  (like Playwright's `workers`)
+    "pytest-html>=4.1",      # self-contained HTML report
+    "pytest-playwright>=0.7",
+    "httpx>=0.28",           # HTTP client for API tests
+    "faker>=33.0",           # random test data
+]
+perf = [
+    "locust>=2.32",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+base_url = "http://localhost:4100"  # used by pytest-playwright: page.goto("/login")
+markers = [
+    "smoke: fast, critical-path checks (run with -m smoke)",
+    "api: tests that hit the REST API directly",
+    "ui: browser tests",
+]
+filterwarnings = [
+    # Raised by the pytest-base-url plugin (a pytest-playwright dependency), not by this project.
+    # Remove when a newer plugin version fixes it.
+    "ignore:Session-scoped fixtures defined as instance methods:pytest.PytestRemovedIn10Warning",
+]
+
+[tool.uv]
+package = false
+default-groups = ["test", "perf"]

@@ -1,0 +1,10 @@
+# CI override: no ports published on the host, so a Jenkins build can run while your
+# local stack is up. Tests reach the services by name over the build's own network.
+#   docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --wait
+services:
+  backend:
+    ports: !reset []
+  frontend:
+    ports: !reset []
+  perf-lab:
+    ports: !reset []

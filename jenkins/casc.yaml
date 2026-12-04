@@ -1,0 +1,36 @@
+# Jenkins Configuration as Code: Jenkins starts already configured, with no setup wizard.
+# Changes apply on restart: docker compose -f jenkins/docker-compose.yml restart
+jenkins:
+  systemMessage: "QA playground: local learning instance"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: ${JENKINS_ADMIN_PASSWORD:-admin}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: http://localhost:8080/
+
+jobs:
+  # Job DSL: defines the pipeline job. The pipeline itself lives in the repo's Jenkinsfile.
+  - script: >
+      pipelineJob('qa-playground') {
+        description('pytest API + Playwright UI tests and Locust load tests. Source: the repo mounted at /repo.')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('file:///repo') }
+                branch('*/master')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }

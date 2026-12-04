@@ -1,0 +1,46 @@
+# RealWorld "Conduit" app under test.
+#   UI:  http://localhost:4100
+#   API: http://localhost:8000/api  (also proxied at http://localhost:4100/api; docs: http://localhost:8000/docs)
+name: realworld
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: conduit
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d conduit"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db/conduit
+      SECRET_KEY: local-dev-secret
+      DEBUG: "False"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/tags')"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "4100:80"
+    depends_on:
+      backend:
+        condition: service_healthy

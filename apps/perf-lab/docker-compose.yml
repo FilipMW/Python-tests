@@ -1,0 +1,13 @@
+# perf-lab: http://localhost:8001  (docs: http://localhost:8001/docs)
+name: perf-lab
+services:
+  perf-lab:
+    build: .
+    ports:
+      - "8001:8001"
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
