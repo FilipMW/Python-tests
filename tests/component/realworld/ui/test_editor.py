@@ -1,7 +1,14 @@
+"""The article editor.
+
+TODO(you): publishing without a title. The spec says you stay on /editor and see an error.
+The backend answers 422 in the same list format that breaks the login page, so find out what
+the editor really does, then write the test, or a strict xfail if it's the same bug.
+(Add an `errors` locator to EditorPage, like LoginPage.errors.)
+"""
 from playwright.sync_api import Page, expect
 
-from tests.realworld.support.factories import new_article
-from tests.realworld.ui.pages.editor_page import EditorPage
+from qa.builders.conduit import new_article
+from qa.pages import EditorPage
 
 
 def test_published_article_page_shows_content(logged_in_page: Page) -> None:

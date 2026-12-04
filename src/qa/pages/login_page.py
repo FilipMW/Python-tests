@@ -1,6 +1,6 @@
 from playwright.sync_api import Page
 
-from tests.realworld.ui.pages.base_page import BasePage
+from qa.pages.base_page import BasePage
 
 
 class LoginPage(BasePage):

@@ -10,6 +10,7 @@ k6 equivalent, roughly:
 from locust import FastHttpUser, between, task
 
 from perf import thresholds  # noqa: F401  (registers the --p95-ms / --max-fail-ratio options)
+from perf.scenarios import ScenarioShape  # noqa: F401  (load / stress profile when PERF_SCENARIO is set)
 
 
 class PerfLabUser(FastHttpUser):  # FastHttpUser: faster client than HttpUser, so one process makes more load

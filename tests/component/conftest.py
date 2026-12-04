@@ -1,5 +1,6 @@
-"""Component stage: one endpoint at a time. Fast and independent, so it runs with many workers.
+"""Component stage: one endpoint or one action at a time, plus its edge cases. Fast and
+independent, so each folder runs with many workers.
 
-Only the base fixtures (external_api, internal_api, ...) are available here. Feature fixtures
-like the checkout chain belong to the e2e stage.
+The shop's base fixtures (external_api, internal_api, ...) are available everywhere through the
+qa plugin. Feature fixtures are opted into per app folder (see realworld/conftest.py).
 """

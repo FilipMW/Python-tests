@@ -1,26 +1,40 @@
-// Declarative pipeline: starts the apps under test, runs one stage per test folder, then load
-// tests with a performance gate. Reports are published either way.
+// Declarative pipeline: starts the apps under test, runs the test stages, then load tests with a
+// performance gate. Reports are published either way.
 //
-// Test stages follow the folders in tests/: each runs as its own pytest process with its own
-// number of workers, so one stage's workers never pick up another stage's tests.
+// Test stages follow tests/<stage>/<app>/: each leaf folder is a parallel branch and runs as its
+// own pytest process with its own number of workers, so one folder's workers never pick up
+// another folder's tests.
 
+// Runs one test folder. Reports are named after it: reports/<report>-junit.xml, .html, -jira.json.
 // pytest exit codes: 0 = all passed, 1 = some tests failed, 5 = no tests selected (e.g. smoke run
-// on a stage without smoke tests), anything else = the run itself broke.
+// on a folder without smoke tests), anything else = the run itself broke.
 // Failed tests mark the build UNSTABLE (yellow) through the junit step. A broken run is an error.
-def runPytest(String args) {
-    int status = sh(script: "uv run pytest ${args}", returnStatus: true)
+def runPytest(String folder, String report, String extra = '') {
+    String marker = params.SUITE == 'smoke' ? '-m smoke' : ''
+    int status = sh(returnStatus: true, script: "uv run pytest ${folder} ${marker} ${extra} " +
+        "--junitxml=reports/${report}-junit.xml --html=reports/${report}.html --self-contained-html " +
+        "--jira-results=reports/${report}-jira.json")
     if (status == 5) {
-        echo 'No tests selected in this stage'
+        echo "No tests selected in ${folder}"
     } else if (status > 1) {
-        error("pytest could not run (exit code ${status})")
+        error("pytest could not run ${folder} (exit code ${status})")
     }
 }
 
-// The options every stage shares: marker filter, JUnit + HTML + Jira reports named after the stage.
-String stageArgs(String name) {
-    String marker = params.SUITE == 'smoke' ? '-m smoke' : ''
-    return "${marker} --junitxml=reports/${name}-junit.xml --html=reports/${name}.html --self-contained-html " +
-           "--jira-results=reports/${name}-jira.json"
+// Browser options for the UI folders: base URL, and traces + screenshots kept for failed tests.
+String uiArgs(String report) {
+    return "--base-url \"\$BASE_URL\" --tracing retain-on-failure --screenshot only-on-failure --output test-results/${report}"
+}
+
+// One Locust run. The scenario (load / stress), users and duration come from the env vars
+// PERF_SCENARIO, PERF_USERS, PERF_DURATION, which Jenkins sets from the build parameters.
+def runLocust(String journey, String host, String report, String failRatio) {
+    sh """
+        export PERF_SCENARIO="\${PERF_SCENARIO:-load}"
+        uv run locust -f perf/journeys/${journey}.py --host "${host}" --headless --only-summary \\
+            --p95-ms "\${P95_MS:-500}" --max-fail-ratio ${failRatio} \\
+            --html reports/${report}.html --csv reports/${report}
+    """
 }
 
 pipeline {
@@ -28,7 +42,7 @@ pipeline {
 
     options {
         timestamps()
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')  // a stress run takes ~4 min per journey
         buildDiscarder(logRotator(numToKeepStr: '20'))
         disableConcurrentBuilds()
     }
@@ -36,8 +50,9 @@ pipeline {
     parameters {
         choice(name: 'SUITE', choices: ['all', 'smoke'], description: 'smoke = only tests marked @pytest.mark.smoke')
         booleanParam(name: 'RUN_PERF', defaultValue: true, description: 'Run the Locust load tests')
-        string(name: 'PERF_USERS', defaultValue: '20', description: 'Concurrent simulated users')
-        string(name: 'PERF_DURATION', defaultValue: '30s', description: 'Load test duration, e.g. 30s, 2m')
+        choice(name: 'PERF_SCENARIO', choices: ['load', 'stress'], description: 'load: ramp up, hold, ramp down. stress: 1x to 4x users, then recovery (see perf/scenarios.py)')
+        string(name: 'PERF_USERS', defaultValue: '20', description: 'Normal load in simulated users (1x)')
+        string(name: 'PERF_DURATION', defaultValue: '', description: 'Duration of each journey run, e.g. 90s, 5m. Empty = the scenario default (load 1m, stress 4m)')
         string(name: 'P95_MS', defaultValue: '500', description: 'Fail if the 95th percentile response time is above this (ms)')
     }
 
@@ -49,12 +64,13 @@ pipeline {
         COMPOSE_FILES        = '-f docker-compose.yml -f docker-compose.ci.yml'
 
         // Service names on that network (Jenkins joins it in "Start apps").
-        // STORE_URL / ADMIN_URL are read by the qa library's settings (src/qa/utils/config.py).
-        STORE_URL  = 'http://perf-lab:8001/store'
-        ADMIN_URL  = 'http://perf-lab:8001/admin'
-        API_URL    = 'http://backend:8000/api'
-        BASE_URL   = 'http://frontend'
-        PERF_HOST  = 'http://perf-lab:8001'
+        // STORE_URL / ADMIN_URL / CONDUIT_URL are read by the qa library's settings (src/qa/utils/config.py).
+        STORE_URL   = 'http://perf-lab:8001/store'
+        ADMIN_URL   = 'http://perf-lab:8001/admin'
+        CONDUIT_URL = 'http://backend:8000/api'
+        BASE_URL    = 'http://frontend'
+        PERF_HOST   = 'http://perf-lab:8001'
+        RW_HOST     = 'http://backend:8000'
 
         // Caches kept in the Jenkins home volume between builds.
         UV_CACHE_DIR             = '/var/jenkins_home/.cache/uv'
@@ -84,60 +100,33 @@ pipeline {
         }
 
         stage('Component') {
-            steps {
-                script { runPytest("tests/component -n auto ${stageArgs('component')}") }
+            parallel {
+                stage('Shop')          { steps { script { runPytest('tests/component/shop', 'component-shop', '-n auto') } } }
+                stage('RealWorld API') { steps { script { runPytest('tests/component/realworld/api', 'component-realworld-api', '-n 4') } } }
+                stage('RealWorld UI')  { steps { script { runPytest('tests/component/realworld/ui', 'component-realworld-ui', "-n 2 ${uiArgs('component-realworld-ui')}") } } }
             }
         }
 
         stage('E2E') {
-            steps {
-                script { runPytest("tests/e2e -n 2 ${stageArgs('e2e')}") }
-            }
-        }
-
-        stage('RealWorld examples') {
             parallel {
-                stage('API') {
-                    steps {
-                        script { runPytest("tests/realworld/api -n 4 --api-url \"$API_URL\" ${stageArgs('realworld-api')}") }
-                    }
-                }
-                stage('UI') {
-                    steps {
-                        script {
-                            runPytest("tests/realworld/ui -n 2 --api-url \"$API_URL\" --base-url \"$BASE_URL\" " +
-                                      "--tracing retain-on-failure --screenshot only-on-failure --output test-results/ui " +
-                                      stageArgs('realworld-ui'))
-                        }
-                    }
-                }
+                stage('Shop')          { steps { script { runPytest('tests/e2e/shop', 'e2e-shop', '-n 2') } } }
+                stage('RealWorld API') { steps { script { runPytest('tests/e2e/realworld/api', 'e2e-realworld-api', '-n 2') } } }
+                stage('RealWorld UI')  { steps { script { runPytest('tests/e2e/realworld/ui', 'e2e-realworld-ui', uiArgs('e2e-realworld-ui')) } } }
             }
         }
 
         stage('Performance') {
             // params are empty on a job's very first build (Jenkins learns them from this file),
-            // so treat "not set" as "run" here and give the shell variables defaults below.
+            // so treat "not set" as "run"; runLocust gives the env vars defaults too.
             when { expression { params.RUN_PERF != false } }
             steps {
                 // Unlike failed tests, a missed threshold fails the build (red): a performance gate.
-                sh '''
-                    uv run locust -f perf/journeys/shop_purchase.py --host "$PERF_HOST" \
-                        --headless -u "${PERF_USERS:-20}" -r 10 -t "${PERF_DURATION:-30s}" --only-summary \
-                        --p95-ms "${P95_MS:-500}" --max-fail-ratio 0.01 \
-                        --html reports/perf-shop.html --csv reports/perf-shop
-                '''
-                sh '''
-                    uv run locust -f perf/journeys/perflab.py --host "$PERF_HOST" \
-                        --headless -u "${PERF_USERS:-20}" -r 10 -t "${PERF_DURATION:-30s}" --only-summary \
-                        --p95-ms "${P95_MS:-500}" --max-fail-ratio 0.05 \
-                        --html reports/perf-perflab.html --csv reports/perf-perflab
-                '''
-                sh '''
-                    uv run locust -f perf/journeys/realworld.py --host "${API_URL%/api}" \
-                        --headless -u "${PERF_USERS:-20}" -r 5 -t "${PERF_DURATION:-30s}" --only-summary \
-                        --p95-ms "${P95_MS:-500}" --max-fail-ratio 0.01 \
-                        --html reports/perf-realworld.html --csv reports/perf-realworld
-                '''
+                // With PERF_SCENARIO=stress the thresholds apply to the recovery stage (perf/thresholds.py).
+                script {
+                    runLocust('shop_purchase', env.PERF_HOST, 'perf-shop', '0.01')
+                    runLocust('perflab', env.PERF_HOST, 'perf-perflab', '0.05')
+                    runLocust('realworld', env.RW_HOST, 'perf-realworld', '0.01')
+                }
             }
         }
     }
@@ -147,8 +136,10 @@ pipeline {
             junit testResults: 'reports/*-junit.xml', allowEmptyResults: true
             archiveArtifacts artifacts: 'reports/**, test-results/**', allowEmptyArchive: true
             publishHTML(target: [reportName: 'Test report', reportDir: 'reports',
-                                 reportFiles: 'component.html,e2e.html,realworld-api.html,realworld-ui.html',
-                                 reportTitles: 'Component,E2E,RealWorld API,RealWorld UI',
+                                 reportFiles: 'component-shop.html,component-realworld-api.html,component-realworld-ui.html,' +
+                                              'e2e-shop.html,e2e-realworld-api.html,e2e-realworld-ui.html',
+                                 reportTitles: 'Component: shop,Component: RealWorld API,Component: RealWorld UI,' +
+                                               'E2E: shop,E2E: RealWorld API,E2E: RealWorld UI',
                                  keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])
             publishHTML(target: [reportName: 'Load test report', reportDir: 'reports',
                                  reportFiles: 'perf-shop.html,perf-perflab.html,perf-realworld.html',

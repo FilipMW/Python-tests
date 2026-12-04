@@ -12,6 +12,7 @@ import random
 from locust import FastHttpUser, between, events, task
 
 from perf import config, thresholds  # noqa: F401  (thresholds registers --p95-ms and friends)
+from perf.scenarios import ScenarioShape  # noqa: F401  (load / stress profile when PERF_SCENARIO is set)
 from perf.functions import shop
 from perf.helpers.random_utils import chance, pick_some
 

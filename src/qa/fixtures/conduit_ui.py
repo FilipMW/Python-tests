@@ -1,14 +1,12 @@
+"""RealWorld UI fixtures, on top of qa.fixtures.conduit (they need its `user`).
+
+Imported by the conftest.py of the UI folders only, so API-only folders don't load anything
+browser-related.
+"""
 import pytest
 from playwright.sync_api import Page
 
-from tests.realworld.support.factories import UserData
-
-
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Adds the `ui` marker to every test in this folder, so `pytest -m "not ui"` skips them."""
-    for item in items:
-        if "tests/realworld/ui/" in item.nodeid.replace("\\", "/"):
-            item.add_marker(pytest.mark.ui)
+from qa.builders.conduit import UserData
 
 
 @pytest.fixture

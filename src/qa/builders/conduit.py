@@ -1,4 +1,9 @@
-"""Test data factories. Every call returns unique data, so tests never collide."""
+"""Test data for the RealWorld (Conduit) API. Every call returns unique data, so tests never collide,
+even when they run in parallel against the same database.
+
+    user = new_user()                    # register it with ConduitApi.register(user)
+    article = new_article(tags=["qa"])   # publish it with ConduitApi.create_article(article)
+"""
 from dataclasses import dataclass, field
 
 from faker import Faker

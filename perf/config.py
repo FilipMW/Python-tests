@@ -1,6 +1,6 @@
-"""Run options for the shop journey, read from env vars (your k6 config + .env).
+"""Run options for the load tests, read from env vars (your k6 config + .env).
 
-    $env:PERF_LOGIN_CHANCE = "0.5"; uv run locust -f perf/journeys/shop_purchase.py ...
+    $env:PERF_SCENARIO = "stress"; $env:PERF_LOGIN_CHANCE = "0.5"; uv run locust -f perf/journeys/shop_purchase.py ...
 """
 import os
 
@@ -13,6 +13,12 @@ def _int(name: str, default: int) -> int:
     return int(os.getenv(name, default))
 
 
+# --- Scenario (perf/scenarios.py) ------------------------------------------------------
+SCENARIO = os.getenv("PERF_SCENARIO") or None   # load | stress; unset = plain -u / -r / -t
+USERS = _int("PERF_USERS", 20)                   # normal load; scenario stages are multiples of it
+DURATION = os.getenv("PERF_DURATION") or None    # e.g. 90s, 5m, 1h30m; unset = the scenario's default
+
+# --- Shop journey (perf/journeys/shop_purchase.py) --------------------------------------
 STORE_PATH = os.getenv("PERF_STORE_PATH", "/store")   # the external API, under --host
 
 LOGIN_CHANCE = _float("PERF_LOGIN_CHANCE", 0.3)        # share of users who shop logged in (else guest)

@@ -9,6 +9,7 @@ token -> article slug -> author username.
 
 The mix is set in perf/config.py (PERF_RW_* env vars).
 """
+import logging
 import random
 import uuid
 
@@ -18,8 +19,11 @@ from locust.env import Environment
 from locust.runners import WorkerRunner
 
 from perf import config, thresholds  # noqa: F401  (thresholds registers --p95-ms and friends)
+from perf.scenarios import ScenarioShape  # noqa: F401  (load / stress profile when PERF_SCENARIO is set)
 from perf.functions import realworld as rw
 from perf.helpers.random_utils import chance
+
+logging.getLogger("httpx").setLevel(logging.WARNING)  # the seeding requests below would log one line each
 
 funnel = {"journeys": 0, "articles_read": 0, "favorites": 0, "follows": 0, "comments": 0, "published": 0}
 

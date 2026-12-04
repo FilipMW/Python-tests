@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     store_url: str = "http://localhost:8001/store"   # external API
     admin_url: str = "http://localhost:8001/admin"   # internal API
     admin_api_key: str = "local-admin-key"
+    conduit_url: str = "http://localhost:8000/api"   # RealWorld API
     http_timeout: float = 10.0
 
 

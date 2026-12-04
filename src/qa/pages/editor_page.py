@@ -1,7 +1,7 @@
 from playwright.sync_api import Page
 
-from tests.realworld.support.factories import ArticleData
-from tests.realworld.ui.pages.base_page import BasePage
+from qa.builders.conduit import ArticleData
+from qa.pages.base_page import BasePage
 
 
 class EditorPage(BasePage):
