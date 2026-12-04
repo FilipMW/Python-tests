@@ -90,19 +90,21 @@ pipeline {
         }
 
         stage('Performance') {
-            when { expression { params.RUN_PERF } }
+            // params are empty on a job's very first build (Jenkins learns them from this file),
+            // so treat "not set" as "run" here and give the shell variables defaults below.
+            when { expression { params.RUN_PERF != false } }
             steps {
                 // Unlike failed tests, a missed threshold fails the build (red): a performance gate.
                 sh '''
                     uv run locust -f perf/perflab_locustfile.py --host "$PERF_HOST" \
-                        --headless -u "$PERF_USERS" -r 10 -t "$PERF_DURATION" --only-summary \
-                        --p95-ms "$P95_MS" --max-fail-ratio 0.05 \
+                        --headless -u "${PERF_USERS:-20}" -r 10 -t "${PERF_DURATION:-30s}" --only-summary \
+                        --p95-ms "${P95_MS:-500}" --max-fail-ratio 0.05 \
                         --html reports/perf-perflab.html --csv reports/perf-perflab
                 '''
                 sh '''
                     uv run locust -f perf/realworld_locustfile.py --host "${API_URL%/api}" \
-                        --headless -u "$PERF_USERS" -r 5 -t "$PERF_DURATION" --only-summary \
-                        --p95-ms "$P95_MS" --max-fail-ratio 0.01 \
+                        --headless -u "${PERF_USERS:-20}" -r 5 -t "${PERF_DURATION:-30s}" --only-summary \
+                        --p95-ms "${P95_MS:-500}" --max-fail-ratio 0.01 \
                         --html reports/perf-realworld.html --csv reports/perf-realworld
                 '''
             }
