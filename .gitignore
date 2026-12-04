@@ -11,3 +11,6 @@ apps/realworld/frontend/
 
 # Generated from schemas/ by scripts/codegen.py
 src/qa/models/conduit.py
+
+# Saved reviews from the strict-review skills (read by other skills, not committed)
+.code-reviews/

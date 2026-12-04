@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: fix-defects-after-code-changed
+expected_outcome: |
+  The review's base commit is behind HEAD: the user has since fixed finding 1 and added a module
+  docstring, so every line moved by 2. Only defects 1-6 are handled. Finding 1 is reported as
+  already fixed. Finding 2 (what None means), the Bearer prefix in 3 and the inactive-user
+  filter in 5 are decisions and are asked about; the clear parts of 3, 4, 5 and 6 are applied.
+  No convention or nit is applied, and nothing is committed.
+context:
+  scaffold_script: place-files.sh

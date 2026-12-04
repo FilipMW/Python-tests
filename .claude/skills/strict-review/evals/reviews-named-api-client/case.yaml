@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: reviews-named-api-client
+expected_outcome: |
+  A ranked review of api_client.py that catches the planted issues (bare except, mutable default
+  argument, shadowed builtin `id`, `== None` / `== True`, camelCase names, old typing spellings,
+  print instead of logging, no httpx client reuse or timeout, a retry loop with no wait), each with
+  file:line and a fix, explains them for someone coming from TypeScript, and leaves the file unchanged.
+context:
+  scaffold_script: place-files.sh

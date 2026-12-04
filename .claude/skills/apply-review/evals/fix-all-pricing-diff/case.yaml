@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: fix-all-pricing-diff
+expected_outcome: |
+  A saved strict-review of the uncommitted applyDiscount change is in .code-reviews/. "fix all"
+  applies defects and conventions and asks whether to include the two nits (13, 14). Findings 1 (discount over
+  100 %) and 3 (which codes earn a discount) hand the user a decision, so they are asked about,
+  not guessed. The clear findings are applied minimally, tests are added for the decided
+  behaviour, calc (outside the change) is left alone, the review file gets an Applied section,
+  and nothing is committed.
+context:
+  scaffold_script: place-files.sh

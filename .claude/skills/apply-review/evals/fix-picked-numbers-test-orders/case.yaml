@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: fix-picked-numbers-test-orders
+expected_outcome: |
+  A saved strict-review-learn review of test_orders.py is in .code-reviews/ (no git). Exactly
+  findings 1, 2, 3, 8, 18 and 19 are handled; 18 and 19 are nits but were named, so they are
+  applied. Finding 1 needs the expected status for a declined card, so it is asked about. No
+  other finding is applied (no httpx.Client fixture, no HTTPStatus, no expect()). The tests need
+  a live server, so they are compiled or collected, not claimed as passing.
+context:
+  scaffold_script: place-files.sh
