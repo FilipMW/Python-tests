@@ -1,12 +1,12 @@
 [project]
 name = "qa-playground"
 version = "0.1.0"
-description = "Practice project: a Python testing library (src/qa), pytest API/UI tests, Locust load tests, Jenkins CI"
+description = "Python test automation for the RealWorld app: a layered testing library (src/qa), pytest API + Playwright UI tests, Locust load and stress tests, Jenkins CI"
 requires-python = ">=3.13,<3.14"
 # Runtime dependencies of the qa library itself.
 dependencies = [
     "httpx>=0.28",
-    "pydantic>=2.9",
+    "pydantic[email]>=2.9",     # [email]: the generated models validate e-mail fields
     "pydantic-settings>=2.6",   # typed settings from env vars and .env
     "faker>=33.0",
 ]
@@ -37,7 +37,7 @@ perf = [
     "locust>=2.32",
 ]
 codegen = [
-    "datamodel-code-generator[http]>=0.26",   # OpenAPI -> Pydantic models (like graphql-codegen for your TS types)
+    "datamodel-code-generator[http]>=0.26",   # OpenAPI -> Pydantic models (scripts/codegen.py)
 ]
 
 [tool.pytest.ini_options]

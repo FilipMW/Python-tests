@@ -1,8 +1,7 @@
-"""perf-lab: a tiny service whose performance you control, plus a small shop.
+"""perf-lab: a tiny service whose performance you control.
 
-- The endpoints in this file let you check that load tests measure what you expect:
-  inject 300 ms of latency, then see whether Locust reports p50 near 300 ms.
-- shop.py adds a shop with two APIs, mounted at /store (external) and /admin (internal).
+Its endpoints let you check that load tests measure what you expect: inject 300 ms of latency,
+then see whether Locust reports p50 near 300 ms; inject 2% failures, then check the failure ratio.
 """
 import asyncio
 import hashlib
@@ -11,11 +10,7 @@ import time
 
 from fastapi import FastAPI, HTTPException, Query
 
-from shop import admin, store
-
 app = FastAPI(title="perf-lab")
-app.mount("/store", store)  # docs: /store/docs, spec: /store/openapi.json
-app.mount("/admin", admin)  # docs: /admin/docs, spec: /admin/openapi.json
 
 _items: dict[int, dict] = {}
 _next_id = 1

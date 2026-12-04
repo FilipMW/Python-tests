@@ -1,4 +1,4 @@
-# perf-lab: http://localhost:8001  (docs: /docs; shop: /store/docs and /admin/docs)
+# perf-lab: http://localhost:8001  (docs: /docs)
 name: perf-lab
 services:
   perf-lab:
@@ -6,9 +6,6 @@ services:
     ports:
       - "8001:8001"
     cpus: 1.0
-    environment:
-      ADMIN_API_KEY: ${ADMIN_API_KEY:-local-admin-key}
-      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-1800}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
       interval: 2s

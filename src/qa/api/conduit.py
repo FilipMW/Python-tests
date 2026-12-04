@@ -1,19 +1,23 @@
 """The RealWorld ("Conduit") API: one method per endpoint, returning the raw httpx.Response.
 
-Same pattern as the shop's API objects, so requests and responses are logged by BaseApi.
-Conduit sends its JWT as `Authorization: Token <jwt>`, not `Bearer`, and has no session refresh:
-a client is either anonymous or logged in as one user.
+Request bodies are the models generated from the OpenAPI spec (qa.models.conduit), so a wrong
+field name fails before anything is sent. Tests decide what to expect, with qa.assertions:
+`expect_ok(api.get_article(slug), ArticleInResponse)` or `expect_error(resp, 403)`.
+
+Conduit sends its JWT as `Authorization: Token <jwt>`, not `Bearer`:
 
     api = ConduitApi(url)                      # anonymous
-    api = ConduitApi(url, token=user.token)    # logged in as `user`
+    api = ConduitApi(url, user=account)        # logged in as `account` (a UserAccount with a token)
 """
 from collections.abc import Generator
 from typing import Any
 
 import httpx
+from pydantic import BaseModel
 
 from qa.api.base import BaseApi
-from qa.builders.conduit import ArticleData, UserData
+from qa.builders.conduit import UserAccount
+from qa.models.conduit import ArticleInCreate, ArticleInUpdate, CommentInCreate, UserInCreate, UserInLogin, UserInUpdate
 
 
 class TokenAuth(httpx.Auth):
@@ -25,27 +29,32 @@ class TokenAuth(httpx.Auth):
         yield request
 
 
+def _wrap(key: str, model: BaseModel) -> dict[str, Any]:
+    """Conduit nests every body under one key: {"user": {...}}, {"article": {...}}."""
+    return {key: model.model_dump(mode="json", by_alias=True, exclude_none=True)}
+
+
 class ConduitApi(BaseApi):
-    def __init__(self, base_url: str, *, token: str | None = None, user: UserData | None = None, timeout: float = 10.0) -> None:
+    def __init__(self, base_url: str, *, user: UserAccount | None = None, token: str | None = None, timeout: float = 10.0) -> None:
         super().__init__(base_url, timeout=timeout)
-        self.user = user  # who this client is logged in as, if a fixture made it for a user
+        self.user = user  # who this client is logged in as, if it was made for an account
         token = token or (user.token if user else None)
         self.auth = TokenAuth(token) if token else None
 
     # --- users and profiles -----------------------------------------------------
-    def register(self, user: UserData) -> httpx.Response:
-        body = {"user": {"username": user.username, "email": user.email, "password": user.password}}
-        return self.request("POST", "/users", json=body, authenticated=False)
+    def register(self, account: UserAccount) -> httpx.Response:
+        body = UserInCreate(username=account.username, email=account.email, password=account.password)
+        return self.request("POST", "/users", json=_wrap("user", body), authenticated=False)
 
     def login(self, email: str, password: str) -> httpx.Response:
-        return self.request("POST", "/users/login", json={"user": {"email": email, "password": password}}, authenticated=False)
+        return self.request("POST", "/users/login", json=_wrap("user", UserInLogin(email=email, password=password)), authenticated=False)
 
     def current_user(self) -> httpx.Response:
         return self.request("GET", "/user")
 
-    def update_user(self, **fields: str) -> httpx.Response:
-        """update_user(bio="...", image="...") changes only the fields given."""
-        return self.request("PUT", "/user", json={"user": fields})
+    def update_user(self, **fields: Any) -> httpx.Response:
+        """update_user(bio="...") changes only the fields given."""
+        return self.request("PUT", "/user", json=_wrap("user", UserInUpdate(**fields)))
 
     def get_profile(self, username: str) -> httpx.Response:
         return self.request("GET", f"/profiles/{username}")
@@ -66,7 +75,7 @@ class ConduitApi(BaseApi):
         limit: int | None = None,
         offset: int | None = None,
     ) -> httpx.Response:
-        params: dict[str, Any] = {"author": author, "tag": tag, "favorited": favorited, "limit": limit, "offset": offset}
+        params = {"author": author, "tag": tag, "favorited": favorited, "limit": limit, "offset": offset}
         return self.request("GET", "/articles", params=params)
 
     def feed(self, *, limit: int | None = None, offset: int | None = None) -> httpx.Response:
@@ -76,12 +85,12 @@ class ConduitApi(BaseApi):
     def get_article(self, slug: str) -> httpx.Response:
         return self.request("GET", f"/articles/{slug}")
 
-    def create_article(self, article: ArticleData) -> httpx.Response:
-        return self.request("POST", "/articles", json={"article": article.to_api()})
+    def create_article(self, article: ArticleInCreate) -> httpx.Response:
+        return self.request("POST", "/articles", json=_wrap("article", article))
 
-    def update_article(self, slug: str, **fields: str) -> httpx.Response:
+    def update_article(self, slug: str, **fields: Any) -> httpx.Response:
         """update_article(slug, body="...") changes only the fields given. A new title changes the slug."""
-        return self.request("PUT", f"/articles/{slug}", json={"article": fields})
+        return self.request("PUT", f"/articles/{slug}", json=_wrap("article", ArticleInUpdate(**fields)))
 
     def delete_article(self, slug: str) -> httpx.Response:
         return self.request("DELETE", f"/articles/{slug}")
@@ -94,7 +103,7 @@ class ConduitApi(BaseApi):
 
     # --- comments and tags ----------------------------------------------------------
     def add_comment(self, slug: str, body: str) -> httpx.Response:
-        return self.request("POST", f"/articles/{slug}/comments", json={"comment": {"body": body}})
+        return self.request("POST", f"/articles/{slug}/comments", json=_wrap("comment", CommentInCreate(body=body)))
 
     def list_comments(self, slug: str) -> httpx.Response:
         return self.request("GET", f"/articles/{slug}/comments")

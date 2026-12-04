@@ -10,5 +10,4 @@ apps/realworld/backend/
 apps/realworld/frontend/
 
 # Generated from schemas/ by scripts/codegen.py
-src/qa/models/external.py
-src/qa/models/internal.py
+src/qa/models/conduit.py

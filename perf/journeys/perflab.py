@@ -1,6 +1,6 @@
 """Load test for perf-lab (http://localhost:8001), the service whose latency you control.
 
-Exercise: you inject the latency, so you know the right answer. Check that Locust agrees.
+Calibration: the latency is injected, so the right answer is known in advance. Check that Locust agrees.
   uv run locust -f perf/journeys/perflab.py --headless -u 50 -r 10 -t 30s --host http://localhost:8001 --p95-ms 400 --max-fail-ratio 0.05
 
 k6 equivalent, roughly:

@@ -1,13 +1,12 @@
-"""Root conftest. The first folder level is the CI stage, the second the app under test:
+"""Root conftest. The first folder level is the CI stage, the second the interface:
 
   tests/component/   one endpoint or one action at a time, plus edge cases   (Jenkins stage "Component")
-      shop/            the shop's external + internal APIs
-      realworld/api/   RealWorld REST API
-      realworld/ui/    RealWorld UI (Playwright)
+      api/             REST API
+      ui/              browser (Playwright)
   tests/e2e/         whole user paths, many steps chained                     (Jenkins stage "E2E")
-      shop/, realworld/api/, realworld/ui/
+      api/, ui/
 
-Every leaf folder runs as its own pytest process (`pytest tests/e2e/shop -n 2`), so its workers
+Every leaf folder runs as its own pytest process (`pytest tests/e2e/api -n 2`), so its workers
 never pick up another folder's tests. The library's base fixtures and Jira marker come from the
 qa package plugin; feature fixtures are opted into by each folder's conftest.py.
 """

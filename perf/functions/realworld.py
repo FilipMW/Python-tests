@@ -1,4 +1,4 @@
-"""One function per step of the RealWorld journey. Same contract as functions/shop.py:
+"""One function per step of the RealWorld journey. Each one has the same contract:
 send one request, check it, return what the next step needs (or None, and the journey stops).
 
 RealWorld authenticates with `Authorization: Token <jwt>`, not Bearer.

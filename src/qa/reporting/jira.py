@@ -1,12 +1,12 @@
-"""Links tests to Jira issues and collects results per issue (your TS custom reporter).
+"""Links tests to Jira issues and collects results per issue.
 
-    @pytest.mark.jira("SHOP-101")
+    @pytest.mark.jira("RW-101")
     def test_something(): ...
 
     pytest --jira-results reports/jira-results.json
 
 Two outputs:
-- JUnit XML: each test gets a <property name="jira" value="SHOP-101"/>. Xray and Zephyr can import
+- JUnit XML: each test gets a <property name="jira" value="RW-101"/>. Xray and Zephyr can import
   JUnit files with these properties, which often makes a custom upload unnecessary.
 - --jira-results: a JSON summary per issue, the payload you'd send to a test management API.
 
@@ -79,4 +79,4 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     }
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    # TODO(you): send `summary` to your test management tool here (e.g. Xray's import API).
+    # TODO: send `summary` to your test management tool here (e.g. Xray's import API).

@@ -1,6 +1,6 @@
 from playwright.sync_api import Page
 
-from qa.builders.conduit import ArticleData
+from qa.models.conduit import ArticleForResponse, ArticleInCreate, ArticleInResponse
 from qa.pages.base_page import BasePage
 
 
@@ -17,7 +17,7 @@ class EditorPage(BasePage):
         self.page.goto("/editor")
         return self
 
-    def publish_article(self, article: ArticleData) -> dict:
+    def publish_article(self, article: ArticleInCreate) -> ArticleForResponse:
         """Fills the form, publishes, and returns the created article from the API response."""
         self.title.fill(article.title)
         self.description.fill(article.description)
@@ -35,4 +35,4 @@ class EditorPage(BasePage):
             self.publish.click()
         response = response_info.value
         assert response.status == 201, f"publish failed: {response.status} {response.text()}"
-        return response.json()["article"]
+        return ArticleInResponse.model_validate(response.json()).article

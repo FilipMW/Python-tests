@@ -1,4 +1,4 @@
-"""Generate Pydantic models from the OpenAPI specs (your TS schema -> types step).
+"""Generate Pydantic models from the OpenAPI spec.
 
     uv run python scripts/codegen.py            # schemas/*.openapi.json -> src/qa/models/*.py
     uv run python scripts/codegen.py --fetch    # first download the specs from the running APIs
@@ -23,14 +23,14 @@ MODELS = ROOT / "src" / "qa" / "models"
 
 
 def apis() -> dict[str, str]:
-    """name -> base URL. The name is used for both the schema file and the models module."""
-    settings = get_settings()
-    return {"external": settings.store_url, "internal": settings.admin_url}
+    """name -> URL of the spec. The name is used for both the schema file and the models module."""
+    api_root = get_settings().conduit_url  # e.g. http://localhost:8000/api; FastAPI serves the spec at the app root
+    return {"conduit": api_root.removesuffix("/api") + "/openapi.json"}
 
 
 def fetch() -> None:
-    for name, base_url in apis().items():
-        spec = httpx.get(f"{base_url}/openapi.json", timeout=10).raise_for_status().json()
+    for name, spec_url in apis().items():
+        spec = httpx.get(spec_url, timeout=10).raise_for_status().json()
         path = SCHEMAS / f"{name}.openapi.json"
         path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
         print(f"fetched {path.relative_to(ROOT)}")
@@ -56,6 +56,9 @@ def generate() -> None:
                 "--use-schema-description",
                 "--disable-timestamp",
                 "--formatters", "builtin",
+                # Python names in snake_case (tag_list), with the API's camelCase (tagList) as alias.
+                "--snake-case-field",
+                "--allow-population-by-field-name",  # build models with either name: tag_list= or tagList=
             ],
             check=True,
         )
@@ -64,7 +67,7 @@ def generate() -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--fetch", action="store_true", help="download the specs from the running APIs first")
+    parser.add_argument("--fetch", action="store_true", help="download the spec from the running API first")
     args = parser.parse_args()
     if args.fetch:
         fetch()

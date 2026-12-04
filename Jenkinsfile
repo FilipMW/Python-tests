@@ -1,8 +1,8 @@
 // Declarative pipeline: starts the apps under test, runs the test stages, then load tests with a
 // performance gate. Reports are published either way.
 //
-// Test stages follow tests/<stage>/<app>/: each leaf folder is a parallel branch and runs as its
-// own pytest process with its own number of workers, so one folder's workers never pick up
+// Test stages follow tests/<stage>/<api|ui>/: each leaf folder is a parallel branch and runs as
+// its own pytest process with its own number of workers, so one folder's workers never pick up
 // another folder's tests.
 
 // Runs one test folder. Reports are named after it: reports/<report>-junit.xml, .html, -jira.json.
@@ -42,7 +42,7 @@ pipeline {
 
     options {
         timestamps()
-        timeout(time: 45, unit: 'MINUTES')  // a stress run takes ~4 min per journey
+        timeout(time: 40, unit: 'MINUTES')  // a stress run takes ~4 min per journey
         buildDiscarder(logRotator(numToKeepStr: '20'))
         disableConcurrentBuilds()
     }
@@ -64,9 +64,7 @@ pipeline {
         COMPOSE_FILES        = '-f docker-compose.yml -f docker-compose.ci.yml'
 
         // Service names on that network (Jenkins joins it in "Start apps").
-        // STORE_URL / ADMIN_URL / CONDUIT_URL are read by the qa library's settings (src/qa/utils/config.py).
-        STORE_URL   = 'http://perf-lab:8001/store'
-        ADMIN_URL   = 'http://perf-lab:8001/admin'
+        // CONDUIT_URL is read by the qa library's settings (src/qa/utils/config.py).
         CONDUIT_URL = 'http://backend:8000/api'
         BASE_URL    = 'http://frontend'
         PERF_HOST   = 'http://perf-lab:8001'
@@ -101,17 +99,15 @@ pipeline {
 
         stage('Component') {
             parallel {
-                stage('Shop')          { steps { script { runPytest('tests/component/shop', 'component-shop', '-n auto') } } }
-                stage('RealWorld API') { steps { script { runPytest('tests/component/realworld/api', 'component-realworld-api', '-n 4') } } }
-                stage('RealWorld UI')  { steps { script { runPytest('tests/component/realworld/ui', 'component-realworld-ui', "-n 2 ${uiArgs('component-realworld-ui')}") } } }
+                stage('API') { steps { script { runPytest('tests/component/api', 'component-api', '-n 4') } } }
+                stage('UI')  { steps { script { runPytest('tests/component/ui', 'component-ui', "-n 2 ${uiArgs('component-ui')}") } } }
             }
         }
 
         stage('E2E') {
             parallel {
-                stage('Shop')          { steps { script { runPytest('tests/e2e/shop', 'e2e-shop', '-n 2') } } }
-                stage('RealWorld API') { steps { script { runPytest('tests/e2e/realworld/api', 'e2e-realworld-api', '-n 2') } } }
-                stage('RealWorld UI')  { steps { script { runPytest('tests/e2e/realworld/ui', 'e2e-realworld-ui', uiArgs('e2e-realworld-ui')) } } }
+                stage('API') { steps { script { runPytest('tests/e2e/api', 'e2e-api', '-n 2') } } }
+                stage('UI')  { steps { script { runPytest('tests/e2e/ui', 'e2e-ui', uiArgs('e2e-ui')) } } }
             }
         }
 
@@ -123,7 +119,6 @@ pipeline {
                 // Unlike failed tests, a missed threshold fails the build (red): a performance gate.
                 // With PERF_SCENARIO=stress the thresholds apply to the recovery stage (perf/thresholds.py).
                 script {
-                    runLocust('shop_purchase', env.PERF_HOST, 'perf-shop', '0.01')
                     runLocust('perflab', env.PERF_HOST, 'perf-perflab', '0.05')
                     runLocust('realworld', env.RW_HOST, 'perf-realworld', '0.01')
                 }
@@ -136,14 +131,12 @@ pipeline {
             junit testResults: 'reports/*-junit.xml', allowEmptyResults: true
             archiveArtifacts artifacts: 'reports/**, test-results/**', allowEmptyArchive: true
             publishHTML(target: [reportName: 'Test report', reportDir: 'reports',
-                                 reportFiles: 'component-shop.html,component-realworld-api.html,component-realworld-ui.html,' +
-                                              'e2e-shop.html,e2e-realworld-api.html,e2e-realworld-ui.html',
-                                 reportTitles: 'Component: shop,Component: RealWorld API,Component: RealWorld UI,' +
-                                               'E2E: shop,E2E: RealWorld API,E2E: RealWorld UI',
+                                 reportFiles: 'component-api.html,component-ui.html,e2e-api.html,e2e-ui.html',
+                                 reportTitles: 'Component: API,Component: UI,E2E: API,E2E: UI',
                                  keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])
             publishHTML(target: [reportName: 'Load test report', reportDir: 'reports',
-                                 reportFiles: 'perf-shop.html,perf-perflab.html,perf-realworld.html',
-                                 reportTitles: 'Shop journey,perf-lab,RealWorld',
+                                 reportFiles: 'perf-realworld.html,perf-perflab.html',
+                                 reportTitles: 'RealWorld journey,perf-lab',
                                  keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])
 
             // Leave the network first, otherwise Compose can't remove it.

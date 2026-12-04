@@ -1,6 +1,6 @@
-"""Pydantic models generated from the OpenAPI specs in schemas/ (your TS `models/` folder).
+"""Pydantic models generated from the OpenAPI spec in schemas/.
 
-external.py and internal.py are generated and gitignored. Regenerate them with:
-    uv run python scripts/codegen.py            # from the committed schemas
-    uv run python scripts/codegen.py --fetch    # download fresh schemas from the running API first
+conduit.py is generated and gitignored. Regenerate it with:
+    uv run python scripts/codegen.py            # from the committed schema
+    uv run python scripts/codegen.py --fetch    # download a fresh schema from the running API first
 """
