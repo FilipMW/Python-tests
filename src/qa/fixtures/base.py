@@ -11,9 +11,9 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
-from qa.api import ConduitApi
+from qa.api import ConduitApi, UserAccount
 from qa.assertions import expect_ok
-from qa.builders.conduit import UserAccount, new_user
+from qa.builders.conduit import new_user
 from qa.models.conduit import UserInResponse
 from qa.utils.config import Settings, get_settings
 
@@ -32,7 +32,7 @@ def settings() -> Settings:
 
 @pytest.fixture
 def api(settings: Settings) -> Iterator[ConduitApi]:
-    """An anonymous client. Code after `yield` is teardown, like `await use(x)` in Playwright fixtures."""
+    """An anonymous client, closed after the test."""
     with ConduitApi(settings.conduit_url, timeout=settings.http_timeout) as client:
         yield client
 
@@ -54,7 +54,7 @@ def auth_api(settings: Settings, user: UserAccount) -> Iterator[ConduitApi]:
 def api_factory(settings: Settings, api: ConduitApi) -> Iterator[Callable[[], ConduitApi]]:
     """For tests with several users (an author and a reader, a follower and the followed).
     Each call registers a new account and returns a client logged in as it; `client.user` holds
-    the account. Like browser.newContext() in Playwright. Every client is closed after the test."""
+    the account. Every client is closed after the test."""
     clients: list[ConduitApi] = []
 
     def make() -> ConduitApi:

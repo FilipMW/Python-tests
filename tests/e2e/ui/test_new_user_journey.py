@@ -9,5 +9,5 @@ TODO. Page objects live in src/qa/pages/; add the ones this path needs
   5. log out, log back in on /login: the bio is still the new one (check it through the API
      or the settings page: profile pages are broken, see tests/component/ui/test_profile.py)
 
-Until a test exists here, Jenkins's "E2E / RealWorld UI" branch reports "No tests selected".
+Until a test exists here, Jenkins's "E2E / UI" branch reports "No tests selected".
 """

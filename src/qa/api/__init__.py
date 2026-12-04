@@ -1,3 +1,3 @@
-from qa.api.conduit import ConduitApi
+from qa.api.conduit import ConduitApi, UserAccount
 
-__all__ = ["ConduitApi"]
+__all__ = ["ConduitApi", "UserAccount"]

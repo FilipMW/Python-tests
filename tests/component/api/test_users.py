@@ -8,9 +8,9 @@ TODO:
 """
 import pytest
 
-from qa.api import ConduitApi
+from qa.api import ConduitApi, UserAccount
 from qa.assertions import expect_error, expect_ok
-from qa.builders.conduit import UserAccount, new_user
+from qa.builders.conduit import PASSWORD, new_user
 from qa.models.conduit import UserInResponse
 
 
@@ -41,17 +41,14 @@ def test_register_duplicate_email_is_rejected(api: ConduitApi, user: UserAccount
     expect_error(api.register(duplicate), 400, "email")
 
 
-# parametrize: one test function, several cases. Each case shows up as its own test in the report.
-@pytest.mark.parametrize(
-    ("email", "password"),
-    [
-        pytest.param("nobody@example.com", "Passw0rd!", id="unknown-email"),
-        pytest.param(None, "wrong-password", id="wrong-password"),
-    ],
-)
 @pytest.mark.jira("RW-102")
-def test_login_with_bad_credentials_fails(api: ConduitApi, user: UserAccount, email: str | None, password: str) -> None:
-    expect_error(api.login(email or user.email, password), 400)
+def test_login_with_unknown_email_fails(api: ConduitApi) -> None:
+    expect_error(api.login("nobody@example.com", PASSWORD), 400)
+
+
+@pytest.mark.jira("RW-102")
+def test_login_with_wrong_password_fails(api: ConduitApi, user: UserAccount) -> None:
+    expect_error(api.login(user.email, "wrong-password"), 400)
 
 
 def test_current_user_requires_auth(api: ConduitApi) -> None:

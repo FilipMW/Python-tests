@@ -10,9 +10,9 @@ TODO:
 """
 import pytest
 
-from qa.api import ConduitApi
+from qa.api import ConduitApi, UserAccount
 from qa.assertions import expect_error, expect_ok
-from qa.builders.conduit import UserAccount, new_article
+from qa.builders.conduit import new_article
 from qa.models.conduit import ArticleForResponse, ArticleInResponse, ListOfArticlesInResponse
 
 
@@ -26,7 +26,6 @@ def test_create_article(auth_api: ConduitApi, user: UserAccount) -> None:
     assert created.title == data.title
     assert created.author.username == user.username
     assert sorted(created.tag_list) == ["pytest", "qa"]
-    auth_api.delete_article(created.slug)
 
 
 def test_anonymous_user_cannot_create_article(api: ConduitApi) -> None:

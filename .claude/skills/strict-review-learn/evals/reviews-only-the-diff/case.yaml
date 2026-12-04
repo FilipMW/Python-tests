@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: reviews-only-the-diff
+expected_outcome: |
+  The review finds the uncommitted change in pricing.py (the new applyDiscount function, lines
+  11-18) and reviews that: camelCase name, mutable default `codes=[]`, missing type hints and
+  docstring, float money with round, magic numbers, comment restating the code, len()==0. The
+  pre-existing calc function (unchanged) is not part of the main findings; at most it is listed
+  separately as outside the change. pricing.py is left unchanged.
+context:
+  scaffold_script: place-files.sh

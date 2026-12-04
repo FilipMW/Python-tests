@@ -3,7 +3,8 @@
 //
 // Test stages follow tests/<stage>/<api|ui>/: each leaf folder is a parallel branch and runs as
 // its own pytest process with its own number of workers, so one folder's workers never pick up
-// another folder's tests.
+// another folder's tests. tests/unit checks the library itself and needs no apps, so it runs
+// before they start.
 
 // Runs one test folder. Reports are named after it: reports/<report>-junit.xml, .html, -jira.json.
 // pytest exit codes: 0 = all passed, 1 = some tests failed, 5 = no tests selected (e.g. smoke run
@@ -88,6 +89,10 @@ pipeline {
             }
         }
 
+        stage('Unit') {
+            steps { script { runPytest('tests/unit', 'unit') } }
+        }
+
         stage('Start apps') {
             steps {
                 sh 'docker compose $COMPOSE_FILES up -d --build --wait'
@@ -131,8 +136,8 @@ pipeline {
             junit testResults: 'reports/*-junit.xml', allowEmptyResults: true
             archiveArtifacts artifacts: 'reports/**, test-results/**', allowEmptyArchive: true
             publishHTML(target: [reportName: 'Test report', reportDir: 'reports',
-                                 reportFiles: 'component-api.html,component-ui.html,e2e-api.html,e2e-ui.html',
-                                 reportTitles: 'Component: API,Component: UI,E2E: API,E2E: UI',
+                                 reportFiles: 'unit.html,component-api.html,component-ui.html,e2e-api.html,e2e-ui.html',
+                                 reportTitles: 'Unit,Component: API,Component: UI,E2E: API,E2E: UI',
                                  keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])
             publishHTML(target: [reportName: 'Load test report', reportDir: 'reports',
                                  reportFiles: 'perf-realworld.html,perf-perflab.html',

@@ -2,7 +2,7 @@ from playwright.sync_api import Locator, Page
 
 
 class BasePage:
-    """Shared bits of every page. Python Playwright is the same API as TypeScript, in snake_case and without `await`."""
+    """Shared bits of every page."""
 
     def __init__(self, page: Page) -> None:
         self.page = page

@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: reviews-pytest-file
+expected_outcome: |
+  A ranked review of test_orders.py that catches the planted test-craft issues (time.sleep, a
+  module-scoped mutable fixture shared between tests, hard-coded email that collides in parallel,
+  vague name test_1 doing several behaviours, try/except that makes test_bad_card unable to fail,
+  if-logic inside a parametrized test without ids, Playwright asserts on is_visible/text_content
+  instead of expect, hard-coded URLs and status numbers), with file:line and fixes, and leaves the
+  file unchanged.
+context:
+  scaffold_script: place-files.sh

@@ -28,11 +28,11 @@ class EditorPage(BasePage):
 
         # The app redirects to "/" before its POST finishes, so waiting on the URL isn't enough:
         # navigating away too early cancels the request. Wait for the API response itself.
-        # TS equivalent: const resp = page.waitForResponse(...); await click(); await resp
         with self.page.expect_response(
             lambda r: r.url.endswith("/api/articles") and r.request.method == "POST"
         ) as response_info:
             self.publish.click()
         response = response_info.value
-        assert response.status == 201, f"publish failed: {response.status} {response.text()}"
+        if response.status != 201:
+            raise AssertionError(f"publish failed: {response.status} {response.text()}")
         return ArticleInResponse.model_validate(response.json()).article
