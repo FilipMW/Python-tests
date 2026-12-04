@@ -18,8 +18,8 @@ Default: the user's current changes.
 
 1. `git status --porcelain` and `git diff HEAD` (staged + unstaged). Untracked `.py` files
    count as fully added.
-2. If the working tree is clean: `git diff $(git merge-base HEAD main)...HEAD` (try `main`,
-   then `master`).
+2. If the working tree is clean: `git diff $(git merge-base HEAD origin/HEAD)...HEAD` (try
+   `origin/HEAD`, then `origin/main`, `main`, `master`).
 3. If the user names files or folders, review exactly those, whole, and ignore git.
 
 Read every file in scope **in full with line numbers**, not just the hunks: you need the

@@ -13,4 +13,4 @@ apps/realworld/frontend/
 src/qa/models/conduit.py
 
 # Saved reviews from the strict-review skills (read by other skills, not committed)
-.code-reviews/
+/.code-reviews/
