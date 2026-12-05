@@ -186,11 +186,14 @@ Coming from k6:
 
 ## Jenkins
 
+Jenkins needs a GitHub token to scan the repo and report results to pull requests. Create a fine-grained token for this repository only, with **Contents: read**, **Pull requests: read** and **Commit statuses: read and write**, and put it in `jenkins/.env` (gitignored):
+
 ```powershell
+Set-Content jenkins/.env "GITHUB_TOKEN=github_pat_..."
 docker compose -f jenkins/docker-compose.yml up -d --build
 ```
 
-Open http://localhost:8080 and log in as `admin` / `admin` (a local instance only). The `qa-playground` job is created from `jenkins/casc.yaml`. Use **Build with Parameters**. The job clones this repo from a read-only mount, so it builds only committed changes.
+Open http://localhost:8080 and log in as `admin` / `admin` (a local instance only). The `Python-tests` multibranch job is created from `jenkins/casc.yaml`. Jenkins runs on localhost, so GitHub webhooks can't reach it; instead it scans GitHub every 5 minutes. It builds each pull request merged into its target branch, plus branches without a PR, and reports pass or fail on the PR. **Scan Multibranch Pipeline Now** starts a scan at once, and **Build with Parameters** on a branch or PR runs it again with other options.
 
 Pipeline:
 

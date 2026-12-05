@@ -1,5 +1,5 @@
 # Jenkins Configuration as Code: Jenkins starts already configured, with no setup wizard.
-# Changes apply on restart: docker compose -f jenkins/docker-compose.yml restart
+# Changes apply on restart: docker compose -f jenkins/docker-compose.yml up -d --build
 jenkins:
   systemMessage: "QA playground: local learning instance"
   numExecutors: 2
@@ -17,20 +17,53 @@ unclassified:
   location:
     url: http://localhost:8080/
 
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          # A GitHub token (from jenkins/.env) used to scan the repo and report build status.
+          # The username is not checked by GitHub; the token is the password.
+          - usernamePassword:
+              scope: GLOBAL
+              id: github-token
+              username: FilipMW
+              password: ${GITHUB_TOKEN}
+              description: GitHub token for Python-tests (scan branches and PRs, set commit status)
+
 jobs:
-  # Job DSL: defines the pipeline job. The pipeline itself lives in the repo's Jenkinsfile.
-  - script: >
-      pipelineJob('qa-playground') {
-        description('pytest API + Playwright UI tests and Locust load tests. Source: the repo mounted at /repo.')
-        definition {
-          cpsScm {
-            scm {
-              git {
-                remote { url('file:///repo') }
-                branch('*/master')
+  # Job DSL: a multibranch job, one sub-job per branch and pull request on GitHub. Each runs the
+  # Jenkinsfile from its own branch. Jenkins runs on localhost, where GitHub webhooks can't reach
+  # it, so it polls instead: a scan every 5 minutes builds whatever is new.
+  - script: |
+      multibranchPipelineJob('Python-tests') {
+        description('pytest API + Playwright UI tests and Locust load tests for github.com/FilipMW/Python-tests: every pull request and branch.')
+        branchSources {
+          branchSource {
+            source {
+              github {
+                id('python-tests')
+                repoOwner('FilipMW')
+                repository('Python-tests')
+                repositoryUrl('https://github.com/FilipMW/Python-tests')
+                configuredByUrl(false)
+                credentialsId('github-token')
+                traits {
+                  // 1 = skip branches that have an open PR: the PR build covers them.
+                  gitHubBranchDiscovery { strategyId(1) }
+                  // 1 = build the PR merged into its target branch, the result a merge would give.
+                  gitHubPullRequestDiscovery { strategyId(1) }
+                }
               }
             }
-            scriptPath('Jenkinsfile')
           }
+        }
+        factory {
+          workflowBranchProjectFactory { scriptPath('Jenkinsfile') }
+        }
+        orphanedItemStrategy {
+          discardOldItems { numToKeep(10) }
+        }
+        triggers {
+          periodicFolderTrigger { interval('5m') }
         }
       }

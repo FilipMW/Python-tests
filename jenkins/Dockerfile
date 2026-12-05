@@ -21,9 +21,6 @@ COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /usr/local/bin/
 RUN uvx --python 3.13 --from playwright==1.65.3 playwright install-deps chromium \
  && rm -rf /var/lib/apt/lists/*
 
-# The repo is mounted from Windows with a different owner; let git use it.
-RUN git config --system --add safe.directory '*'
-
 COPY plugins.txt /usr/share/jenkins/ref/plugins.txt
 RUN jenkins-plugin-cli --plugin-file /usr/share/jenkins/ref/plugins.txt
 

@@ -4,6 +4,8 @@ job-dsl
 workflow-aggregator
 pipeline-graph-view
 git
+# Multibranch source for GitHub: discovers branches and pull requests, reports build status to them.
+github-branch-source
 junit
 htmlpublisher
 timestamper

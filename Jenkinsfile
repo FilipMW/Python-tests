@@ -59,9 +59,10 @@ pipeline {
 
     environment {
         // One Docker network and Compose project per build, so builds never clash with each other
-        // or with the stack you run on your machine.
-        QA_NETWORK           = "qa-ci-${env.BUILD_NUMBER}"
-        COMPOSE_PROJECT_NAME = "qa-ci-${env.BUILD_NUMBER}"
+        // or with the stack you run on your machine. BUILD_TAG holds the job, branch or PR and
+        // build number (build numbers repeat across branches); Docker wants lowercase names.
+        QA_NETWORK           = "qa-ci-${env.BUILD_TAG.toLowerCase().replaceAll('[^a-z0-9]+', '-')}"
+        COMPOSE_PROJECT_NAME = "qa-ci-${env.BUILD_TAG.toLowerCase().replaceAll('[^a-z0-9]+', '-')}"
         COMPOSE_FILES        = '-f docker-compose.yml -f docker-compose.ci.yml'
 
         // Service names on that network (Jenkins joins it in "Start apps").
