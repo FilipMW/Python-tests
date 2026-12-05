@@ -1,8 +1,10 @@
 # Local Jenkins for learning: http://localhost:8080  (user: admin, password: admin by default)
 #   docker compose -f jenkins/docker-compose.yml up -d --build
 #
-# Builds use the code COMMITTED in this repo (it is mounted read-only and cloned by Jenkins),
-# so commit your changes before starting a build.
+# Builds use what is pushed to GitHub: the Python-tests job scans the repo every 5 minutes and
+# builds new commits on pull requests and branches. Put a GitHub token in jenkins/.env first
+# (gitignored), see the README:
+#   GITHUB_TOKEN=github_pat_...
 name: qa-jenkins
 
 services:
@@ -15,17 +17,15 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-admin}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?set GITHUB_TOKEN in jenkins/.env (see the README)}
       JAVA_OPTS: >-
         -Djenkins.install.runSetupWizard=false
-        -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true
         -Dhudson.model.DirectoryBrowserSupport.CSP=
-      # ALLOW_LOCAL_CHECKOUT: lets the job clone file:///repo.
       # Empty CSP: lets the pytest-html and Locust HTML reports run their scripts inside Jenkins.
       # Only do that on a local instance.
     volumes:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
-      - ..:/repo:ro
     restart: unless-stopped
 
 volumes:
